@@ -9,10 +9,11 @@ is drawn through the cells having the sequence.  The machine strategy for choosi
 a move is the following priority:
 	1.  If a row, column, or diagonal has two Os and a space, move to the space
 	2.  If a row, column, or diagonal has two Xs and a space, move to the space
-	3.  if a row, column, or diagonal has one O and two space, move to one of the spaces
-	4.  Move to center cell = 5 if unoccupied
-	5.  Move to a corner cell if unoccupied
-	6.  Move to a side cell
+	3.  if a row, column, or diagonal has one O and two spaces, move to one of the spaces
+	4.  Move to center of cube (13) if unoccupied
+	5.  Move to center cell = 5 if unoccupied
+	6.  Move to a corner cell if unoccupied
+	7.  Move to a side cell
 Once a position is chosen it cannot be changed; it is disabled in the select list.
 The machine cannot lose; it can only win or tie.
 */
@@ -52,6 +53,7 @@ const (
 	planeSize        = 100                          // plane size in the y direction.
 	cellSize         = planeSize / planeDim         // cell dimensions in x and y
 	nsegments        = 7                            // number of segments in 7-segment number
+	movePriorities   = 7                            // number of machine move priorities
 )
 
 // Type to contain all the HTML template actions
@@ -129,9 +131,18 @@ type TicTacToe3D struct {
 	Cell3Stat            // embedded struct, win or lose cells
 }
 
+// move channel
+type MoveCell struct {
+	position int
+	priority int
+}
+
 // global variables for parse and execution of the html template
+// global variable for assigning cells to an index in [0,8]
 var (
 	tmplTicTacToe3D *template.Template
+	cellMap         [][][]int
+	dimPlaneMoves   [][][]string
 )
 
 // init parses the html template files
@@ -178,7 +189,7 @@ func newTicTacToe3D(plot *PlotT) (*TicTacToe3D, error) {
 		yend:   segLen}
 	ttt3d.segments[1] = Segment{
 		xstart: segLen12,
-		xend:   segLen32,
+		xend:   segLen,
 		ystart: 0,
 		yend:   segLen}
 	ttt3d.segments[2] = Segment{
@@ -243,10 +254,10 @@ func newTicTacToe3D(plot *PlotT) (*TicTacToe3D, error) {
 		// x-axis accounts for skew of 45 deg
 		del := (planeDim-row-1)*cellSize + cellSize/2
 		y := plane*planeSize + del
-		x := 2*col*cellSize + del
+		x := 2*col*cellSize + del + cellSize
 		ttt3d.positions[n] = Position{
 			num:      n + 1,
-			segments: segments[row],
+			segments: segments[cell],
 			xmid:     x,
 			ymid:     y,
 		}
@@ -366,7 +377,7 @@ func (ttt3d *TicTacToe3D) drawCrossedLines() {
 	const nplanes = 3
 
 	xstart1 := planeSize / 3
-	xstop1 := xstart1 + 2*planeSize/3
+	xstop1 := xstart1 + 2*planeSize
 	ystart1 := planeSize / 3
 	ystart2 := 2 * ystart1
 
@@ -379,9 +390,11 @@ func (ttt3d *TicTacToe3D) drawCrossedLines() {
 			row := ttt3d.ymax - y1
 			col := x - ttt3d.xmin
 			ttt3d.plot.Grid[row*cols+col] = "online"
+			ttt3d.plot.Grid[(row+1)*cols+col] = "online"
 			row = ttt3d.ymax - y2
 			col = x + xstart1 - ttt3d.xmin
 			ttt3d.plot.Grid[row*cols+col] = "online"
+			ttt3d.plot.Grid[(row+1)*cols+col] = "online"
 		}
 
 		// 2 vertical lines
@@ -390,8 +403,10 @@ func (ttt3d *TicTacToe3D) drawCrossedLines() {
 			row := ttt3d.ymax - y1 - y
 			col := 2*ystart1 + y - ttt3d.xmin
 			ttt3d.plot.Grid[row*cols+col] = "online"
+			ttt3d.plot.Grid[row*cols+col+1] = "online"
 			col = 2*ystart2 + y - ttt3d.xmin
 			ttt3d.plot.Grid[row*cols+col] = "online"
+			ttt3d.plot.Grid[row*cols+col+1] = "online"
 		}
 	}
 
@@ -479,7 +494,7 @@ func (ttt3d *TicTacToe3D) gridFill(status string) error {
 }
 
 // get the status of this plane for a goroutine processing this axis
-func planeStatus(ctx context.Context, chanStatus chan<- Cell3Stat, vecMoves []string) {
+func planeStatus(ctx context.Context, chanStatus chan<- Cell3Stat, vecMoves []string, axis int, plane int) {
 	status := "continue"
 	// convert vector to matrix for ease of analysis
 	matMoves := make([][]string, planeDim)
@@ -504,7 +519,9 @@ func planeStatus(ctx context.Context, chanStatus chan<- Cell3Stat, vecMoves []st
 			}
 			select {
 			case chanStatus <- Cell3Stat{
-				cells:  [3]int{i*planeDim + 0, i*planeDim + 1, i*planeDim + 2},
+				cells: [3]int{cellMap[axis][plane][i*planeDim+0],
+					cellMap[axis][plane][i*planeDim+1],
+					cellMap[axis][plane][i*planeDim+2]},
 				status: status}:
 				return
 			case <-ctx.Done():
@@ -525,7 +542,9 @@ func planeStatus(ctx context.Context, chanStatus chan<- Cell3Stat, vecMoves []st
 			}
 			select {
 			case chanStatus <- Cell3Stat{
-				cells:  [3]int{0*planeDim + j, 1*planeDim + j, 2*planeDim + j},
+				cells: [3]int{cellMap[axis][plane][0*planeDim+j],
+					cellMap[axis][plane][1*planeDim+j],
+					cellMap[axis][plane][2*planeDim+j]},
 				status: status}:
 				return
 			case <-ctx.Done():
@@ -545,7 +564,9 @@ func planeStatus(ctx context.Context, chanStatus chan<- Cell3Stat, vecMoves []st
 		}
 		select {
 		case chanStatus <- Cell3Stat{
-			cells:  [3]int{0*planeDim + 0, 1*planeDim + 1, 2*planeDim + 2},
+			cells: [3]int{cellMap[axis][plane][0*planeDim+0],
+				cellMap[axis][plane][1*planeDim+1],
+				cellMap[axis][plane][2*planeDim+2]},
 			status: status}:
 			return
 		case <-ctx.Done():
@@ -563,7 +584,9 @@ func planeStatus(ctx context.Context, chanStatus chan<- Cell3Stat, vecMoves []st
 		}
 		select {
 		case chanStatus <- Cell3Stat{
-			cells:  [3]int{0*planeDim + 2, 1*planeDim + 1, 2*planeDim + 0},
+			cells: [3]int{cellMap[axis][plane][0*planeDim+2],
+				cellMap[axis][plane][1*planeDim+1],
+				cellMap[axis][plane][2*planeDim+0]},
 			status: status}:
 			return
 		case <-ctx.Done():
@@ -601,106 +624,273 @@ func planeStatus(ctx context.Context, chanStatus chan<- Cell3Stat, vecMoves []st
 	}
 }
 
-// check game status:  win, lose, draw
-func (ttt3d *TicTacToe3D) gameStatus() string {
+// control dimension status collection, launch goroutines for each plane in the dimension
+func (ttt3d *TicTacToe3D) dimensionStatus(ctxgame context.Context, axis int, gameStatus chan<- Cell3Stat) {
+	// create goroutines for each plane in this axis, the axes are orthogonal
+	// send the vecMoves for the plane and the cell mapping
+	// send the cancel context and dimension status channel
+
+	dimStatus := make(chan Cell3Stat)
+	ctxdim, cancel := context.WithCancel(context.Background())
+	cell3stat := Cell3Stat{}
 	status := "continue"
-	// convert vector to matrix for ease of analysis
-	matMoves := make([][]string, planeDim)
-	for i := range matMoves {
-		matMoves[i] = make([]string, planeDim)
+	// copy the moves from vecMoves to this dimension and all planes
+	for j := range planeDim {
+		for k := range dimPlaneMoves[axis][j] {
+			dimPlaneMoves[axis][j][k] = ttt3d.vecMoves[cellMap[axis][j][k]]
+		}
+		go planeStatus(ctxdim, dimStatus, dimPlaneMoves[axis][j], axis, j)
 	}
-	for i := range matMoves {
-		for j := range matMoves[i] {
-			matMoves[i][j] = ttt3d.vecMoves[i*planeDim+j]
+
+	drawCount := 0
+	// collect the status, check for win/lose, send cells and cancel
+	for range planeDim {
+		select {
+		case cell3stat = <-dimStatus:
+			status = cell3stat.status
+			ttt3d.status = status
+			//  check for win,lose
+			// save status and cells
+			if status == "win" || status == "lose" {
+				// send back cells in win/lose
+				ttt3d.cells = cell3stat.cells
+				select {
+				case gameStatus <- cell3stat:
+					cancel()
+					return
+				case <-ctxgame.Done():
+					cancel()
+					return
+				}
+			}
+
+			//  save status of continue or draw
+			if status == "draw" {
+				drawCount++
+				// need all axes planes to return draw
+				if drawCount != planeDim {
+					ttt3d.status = "continue"
+					status = "continue"
+				}
+			}
+		case <-ctxgame.Done():
+			cancel()
+			return
+		}
+	}
+	select {
+	case gameStatus <- Cell3Stat{
+		cells:  [3]int{},
+		status: status}:
+	case <-ctxgame.Done():
+	}
+	cancel()
+}
+
+// non-axis planes that can have three-in-a-row
+func (ttt3d *TicTacToe3D) nonAxisPlaneStatus(ctxgame context.Context, gameStatus chan<- Cell3Stat) {
+	status := "continue"
+
+	// check diagonals for three matches, user or machine
+	// all include the center cell 13
+	if ttt3d.vecMoves[13] == "none" {
+		select {
+		case gameStatus <- Cell3Stat{
+			cells:  [3]int{},
+			status: status}:
+			return
+		case <-ctxgame.Done():
+			return
 		}
 	}
 
-	// check rows for three matches
-	for i := range matMoves {
-		if matMoves[i][0] != "none" &&
-			matMoves[i][0] == matMoves[i][1] &&
-			matMoves[i][0] == matMoves[i][2] &&
-			matMoves[i][1] == matMoves[i][2] {
-			status = "win"
-			if matMoves[i][0] == "machine" {
-				status = "lose"
-				ttt3d.Cell3Stat = Cell3Stat{
-					cells:  [3]int{i*planeDim + 0, i*planeDim + 1, i*planeDim + 2},
-					status: status}
-				break
-			}
+	// diagonal to diagonal corners
+	// 1
+	if ttt3d.vecMoves[0] == ttt3d.vecMoves[13] &&
+		ttt3d.vecMoves[0] == ttt3d.vecMoves[26] {
+		status = "win"
+		if ttt3d.vecMoves[0] == "machine" {
+			status = "lose"
+		}
+		select {
+		case gameStatus <- Cell3Stat{
+			cells:  [3]int{0, 13, 26},
+			status: status}:
+			return
+		case <-ctxgame.Done():
+			return
+		}
+	}
+
+	// 2
+	if ttt3d.vecMoves[2] == ttt3d.vecMoves[13] &&
+		ttt3d.vecMoves[2] == ttt3d.vecMoves[24] {
+		status = "win"
+		if ttt3d.vecMoves[0] == "machine" {
+			status = "lose"
+		}
+		select {
+		case gameStatus <- Cell3Stat{
+			cells:  [3]int{2, 13, 24},
+			status: status}:
+			return
+		case <-ctxgame.Done():
+			return
+		}
+	}
+
+	// 3
+	if ttt3d.vecMoves[6] == ttt3d.vecMoves[13] &&
+		ttt3d.vecMoves[6] == ttt3d.vecMoves[20] {
+		status = "win"
+		if ttt3d.vecMoves[0] == "machine" {
+			status = "lose"
+		}
+		select {
+		case gameStatus <- Cell3Stat{
+			cells:  [3]int{6, 13, 20},
+			status: status}:
+			return
+		case <-ctxgame.Done():
+			return
+		}
+	}
+
+	// 4
+	if ttt3d.vecMoves[8] == ttt3d.vecMoves[13] &&
+		ttt3d.vecMoves[8] == ttt3d.vecMoves[18] {
+		status = "win"
+		if ttt3d.vecMoves[0] == "machine" {
+			status = "lose"
+		}
+		select {
+		case gameStatus <- Cell3Stat{
+			cells:  [3]int{8, 13, 18},
+			status: status}:
+			return
+		case <-ctxgame.Done():
+			return
+		}
+	}
+
+	// side to diagonal side
+	// 5
+	if ttt3d.vecMoves[1] == ttt3d.vecMoves[13] &&
+		ttt3d.vecMoves[1] == ttt3d.vecMoves[25] {
+		status = "win"
+		if ttt3d.vecMoves[0] == "machine" {
+			status = "lose"
+		}
+		select {
+		case gameStatus <- Cell3Stat{
+			cells:  [3]int{1, 13, 25},
+			status: status}:
+			return
+		case <-ctxgame.Done():
+			return
+		}
+	}
+
+	// 6
+	if ttt3d.vecMoves[5] == ttt3d.vecMoves[13] &&
+		ttt3d.vecMoves[5] == ttt3d.vecMoves[21] {
+		status = "win"
+		if ttt3d.vecMoves[0] == "machine" {
+			status = "lose"
+		}
+		select {
+		case gameStatus <- Cell3Stat{
+			cells:  [3]int{5, 13, 21},
+			status: status}:
+			return
+		case <-ctxgame.Done():
+			return
+		}
+	}
+
+	// 7
+	if ttt3d.vecMoves[7] == ttt3d.vecMoves[13] &&
+		ttt3d.vecMoves[7] == ttt3d.vecMoves[19] {
+		status = "win"
+		if ttt3d.vecMoves[0] == "machine" {
+			status = "lose"
+		}
+		select {
+		case gameStatus <- Cell3Stat{
+			cells:  [3]int{7, 13, 19},
+			status: status}:
+			return
+		case <-ctxgame.Done():
+			return
+		}
+	}
+
+	// 8
+	if ttt3d.vecMoves[3] == ttt3d.vecMoves[13] &&
+		ttt3d.vecMoves[3] == ttt3d.vecMoves[23] {
+		status = "win"
+		if ttt3d.vecMoves[0] == "machine" {
+			status = "lose"
+		}
+		select {
+		case gameStatus <- Cell3Stat{
+			cells:  [3]int{3, 13, 23},
+			status: status}:
+			return
+		case <-ctxgame.Done():
+			return
+		}
+	}
+}
+
+// check game status:  win, lose, draw, continue
+func (ttt3d *TicTacToe3D) gameStatus() string {
+
+	status := "continue"
+	// create gameStatus channel and cancel context
+	gameStatus := make(chan Cell3Stat)
+	ctxgame, cancel := context.WithCancel(context.Background())
+	cell3stat := Cell3Stat{}
+
+	// loop over the three dimensions/axes
+	for i := range planeDim {
+		// run status on each axes's planes, each axis has 3 planes
+		go ttt3d.dimensionStatus(ctxgame, i, gameStatus)
+	}
+
+	// run status on non-axis planes from diagonal corners and diagonal edges
+	go ttt3d.nonAxisPlaneStatus(ctxgame, gameStatus)
+
+	drawCount := 0
+	// loop to collect status from axes planes and non-Axis planes
+	for range planeDim + 1 {
+		cell3stat = <-gameStatus
+		status = cell3stat.status
+		ttt3d.status = status
+		//  check for win,lose
+		// save status and cells
+		if status == "win" || status == "lose" {
+			// save cells if win/lose, then return
+			ttt3d.cells = cell3stat.cells
+			break
 		}
 
-		if status == "continue" {
-			// check columns for three matches
-			for j := range planeDim {
-				if matMoves[0][j] != "none" &&
-					matMoves[0][j] == matMoves[1][j] &&
-					matMoves[0][j] == matMoves[2][j] &&
-					matMoves[1][j] == matMoves[2][j] {
-					status = "win"
-					if matMoves[0][j] == "machine" {
-						status = "lose"
-						ttt3d.Cell3Stat = Cell3Stat{
-							cells:  [3]int{0*planeDim + j, 1*planeDim + j, 2*planeDim + j},
-							status: status}
-						break
-					}
-				}
-			}
-			// check diagonals for three matches
-			if status == "continue" {
-				// upper left to lower right, main diagonal
-				if matMoves[0][0] != "none" &&
-					matMoves[0][0] == matMoves[1][1] &&
-					matMoves[0][0] == matMoves[2][2] &&
-					matMoves[1][1] == matMoves[2][2] {
-					status = "win"
-					if matMoves[0][0] == "machine" {
-						status = "lose"
-						ttt3d.Cell3Stat = Cell3Stat{
-							cells:  [3]int{0*planeDim + 0, 1*planeDim + 1, 2*planeDim + 2},
-							status: status}
-					}
-				}
-				if status == "continue" {
-					// upper right to lower left, cross diagonal
-					if matMoves[0][2] != "none" &&
-						matMoves[0][2] == matMoves[1][1] &&
-						matMoves[0][2] == matMoves[2][0] &&
-						matMoves[1][1] == matMoves[2][0] {
-						status = "win"
-						if matMoves[0][2] == "machine" {
-							status = "lose"
-							ttt3d.Cell3Stat = Cell3Stat{
-								cells:  [3]int{0*planeDim + 2, 1*planeDim + 1, 2*planeDim + 0},
-								status: status}
-						}
-					}
-				}
-			}
-			if status == "continue" {
-				// check if no spaces left, means a draw (tie)
-				spaces := 0
-				for i := range matMoves {
-					for j := range matMoves[i] {
-						if matMoves[i][j] == "none" {
-							spaces++
-						}
-					}
-				}
-				if spaces == 0 {
-					status = "draw"
-				}
+		//  save status of continue or draw
+		if status == "draw" {
+			drawCount++
+			// need all axes planes to return draw
+			if drawCount != planeDim {
+				ttt3d.status = "continue"
+				status = "continue"
 			}
 		}
 	}
+	cancel()
 	return status
 }
 
-// machine move based on priority
-func (ttt3d *TicTacToe3D) machineMove() {
-
+// machineMovePlane() takes a plane and selects the next move for the machine
+func machineMovePlane(dimMove chan<- MoveCell, vecMoves []string, axis int, plane int) {
 	corners := [4]int{0, 2, 6, 8}
 	sides := [4]int{1, 3, 5, 7}
 
@@ -710,6 +900,8 @@ func (ttt3d *TicTacToe3D) machineMove() {
 		playerCount int
 		spaceCount  int
 	}
+
+	// priority order: 1, 2, 3
 	params := [3]MachineMoveParams{
 		{player: "machine", playerCount: 2, spaceCount: 1},
 		{player: "user", playerCount: 2, spaceCount: 1},
@@ -723,7 +915,7 @@ func (ttt3d *TicTacToe3D) machineMove() {
 	}
 	for i := range matMoves {
 		for j := range matMoves[i] {
-			matMoves[i][j] = ttt3d.vecMoves[i*planeDim+j]
+			matMoves[i][j] = vecMoves[i*planeDim+j]
 		}
 	}
 	// 3 players: user, machine, none
@@ -733,20 +925,20 @@ func (ttt3d *TicTacToe3D) machineMove() {
 	playerCount["none"] = 0
 
 	var nextMove int
-	for _, p := range params {
+	for i, p := range params {
 		// priority 1 move, machine wins with this move
 		// priority 2 move, prevent user from winning on it's next move
 		// priority 3 move, force user to prevent machine from winning on next move
 		// rows
-		for i := range matMoves {
-			for j := range matMoves[i] {
-				playerCount[matMoves[i][j]]++
-				if matMoves[i][j] == "none" {
-					nextMove = i*planeDim + j
+		for j := range matMoves {
+			for k := range matMoves[i] {
+				playerCount[matMoves[j][k]]++
+				if matMoves[j][k] == "none" {
+					nextMove = j*planeDim + k
 				}
 			}
 			if playerCount[p.player] == p.playerCount && playerCount["none"] == p.spaceCount {
-				ttt3d.vecMoves[nextMove] = "machine"
+				dimMove <- MoveCell{position: cellMap[axis][plane][nextMove], priority: i}
 				return
 			}
 			playerCount["user"] = 0
@@ -754,15 +946,15 @@ func (ttt3d *TicTacToe3D) machineMove() {
 			playerCount["none"] = 0
 		}
 		// columns
-		for j := range planeDim {
-			for i := range planeDim {
-				playerCount[matMoves[i][j]]++
-				if matMoves[i][j] == "none" {
-					nextMove = i*planeDim + j
+		for k := range planeDim {
+			for j := range planeDim {
+				playerCount[matMoves[j][k]]++
+				if matMoves[j][k] == "none" {
+					nextMove = j*planeDim + k
 				}
 			}
 			if playerCount[p.player] == p.playerCount && playerCount["none"] == p.spaceCount {
-				ttt3d.vecMoves[nextMove] = "machine"
+				dimMove <- MoveCell{position: cellMap[axis][plane][nextMove], priority: i}
 				return
 			}
 			playerCount["user"] = 0
@@ -777,7 +969,7 @@ func (ttt3d *TicTacToe3D) machineMove() {
 			}
 		}
 		if playerCount[p.player] == p.playerCount && playerCount["none"] == p.spaceCount {
-			ttt3d.vecMoves[nextMove] = "machine"
+			dimMove <- MoveCell{position: cellMap[axis][plane][nextMove], priority: i}
 			return
 		}
 		playerCount["user"] = 0
@@ -792,7 +984,7 @@ func (ttt3d *TicTacToe3D) machineMove() {
 			}
 		}
 		if playerCount[p.player] == p.playerCount && playerCount["none"] == p.spaceCount {
-			ttt3d.vecMoves[nextMove] = "machine"
+			dimMove <- MoveCell{position: cellMap[axis][plane][nextMove], priority: i}
 			return
 		}
 		playerCount["user"] = 0
@@ -800,25 +992,203 @@ func (ttt3d *TicTacToe3D) machineMove() {
 		playerCount["none"] = 0
 	}
 
-	// priority 4 move, center cell is "none"
-	if ttt3d.vecMoves[4] == "none" {
-		ttt3d.vecMoves[4] = "machine"
+	// center of the 3-D Tic-Tac-Toe, cell 13, is priority 4, in machineMoveNonAxisPlane
+
+	// priority 5 move, center cell is "none"
+	if vecMoves[4] == "none" {
+		dimMove <- MoveCell{position: cellMap[axis][plane][4], priority: 4}
 		return
 	}
 
-	// priority 5 move, corners
+	// priority 6 move, corners
 	for _, val := range corners {
-		if ttt3d.vecMoves[val] == "none" {
-			ttt3d.vecMoves[val] = "machine"
+		if vecMoves[val] == "none" {
+			dimMove <- MoveCell{position: cellMap[axis][plane][val], priority: 5}
 			return
 		}
 	}
 
-	// priority 6 move, sides
+	// priority 7 move, sides
 	for _, val := range sides {
-		if ttt3d.vecMoves[val] == "none" {
-			ttt3d.vecMoves[val] = "machine"
+		if vecMoves[val] == "none" {
+			dimMove <- MoveCell{position: cellMap[axis][plane][val], priority: 6}
 			return
+		}
+	}
+}
+
+// machineMoveDimension() finds the next move for the machine for a dimension/axis
+func (ttt3d *TicTacToe3D) machineMoveDimension(axis int, gameMove chan<- MoveCell) {
+	// create goroutines for each plane in this axis, the axes are orthogonal
+	// send the vecMoves for the plane and the cell mapping
+	// send the dimension move channel
+
+	dimMove := make(chan MoveCell)
+	moveCell := MoveCell{}
+	var cellMoves [movePriorities]int
+	for i := range cellMoves {
+		// assign to invalid cell
+		cellMoves[i] = -1
+	}
+	// copy the moves from vecMoves to this dimension and all planes
+	for j := range planeDim {
+		for k := range dimPlaneMoves[axis][j] {
+			dimPlaneMoves[axis][j][k] = ttt3d.vecMoves[cellMap[axis][j][k]]
+		}
+		go machineMovePlane(dimMove, dimPlaneMoves[axis][j], axis, j)
+	}
+
+	// collect the plane moves, prioritize
+	for range planeDim {
+		moveCell = <-dimMove
+		cellMoves[moveCell.priority] = moveCell.position
+	}
+
+	// find the highest priority move and send to machineMove
+	for i := range cellMoves {
+		if cellMoves[i] >= 0 {
+			gameMove <- MoveCell{position: cellMoves[i], priority: i}
+			break
+		}
+	}
+}
+
+// machineMoveNonAxisPlane() finds the next move for the machine on non-axis planes
+// all go through center cell 13
+func (ttt3d *TicTacToe3D) machineMoveNonAxisPlane(gameMove chan<- MoveCell) {
+	// list of corners
+	// list of edge centers
+	// loop over moves by priority and check corners and edge centers
+	corners := [4][3]int{{0, 13, 26}, {2, 13, 24}, {6, 13, 20}, {8, 13, 18}}
+	sides := [4][3]int{{1, 13, 25}, {3, 13, 23}, {5, 13, 21}, {7, 13, 19}}
+
+	// parameters used in first three priorities
+	type MachineMoveParams struct {
+		player      string
+		playerCount int
+		spaceCount  int
+	}
+
+	// priority order: 1, 2, 3
+	params := [3]MachineMoveParams{
+		{player: "machine", playerCount: 2, spaceCount: 1},
+		{player: "user", playerCount: 2, spaceCount: 1},
+		{player: "machine", playerCount: 1, spaceCount: 2},
+	}
+
+	// 3 players: user, machine, none
+	playerCount := make(map[string]int, 3)
+	playerCount["user"] = 0
+	playerCount["machine"] = 0
+	playerCount["none"] = 0
+
+	var nextMove int
+	for i, p := range params {
+		// priority 1 move, machine wins with this move
+		// priority 2 move, prevent user from winning on its next move
+		// priority 3 move, force user to prevent machine from winning on next move
+		// corners
+		for _, line := range corners {
+			for j := range line {
+				playerCount[ttt3d.vecMoves[line[j]]]++
+				if ttt3d.vecMoves[line[j]] == "none" {
+					nextMove = line[j]
+				}
+			}
+			if playerCount[p.player] == p.playerCount && playerCount["none"] == p.spaceCount {
+				gameMove <- MoveCell{position: nextMove, priority: i}
+				return
+			}
+
+			playerCount["user"] = 0
+			playerCount["machine"] = 0
+			playerCount["none"] = 0
+		}
+		// sides
+		for _, line := range sides {
+			for j := range line {
+				playerCount[ttt3d.vecMoves[line[j]]]++
+				if ttt3d.vecMoves[line[j]] == "none" {
+					nextMove = line[j]
+				}
+			}
+			if playerCount[p.player] == p.playerCount && playerCount["none"] == p.spaceCount {
+				gameMove <- MoveCell{position: nextMove, priority: i}
+				return
+			}
+
+			playerCount["user"] = 0
+			playerCount["machine"] = 0
+			playerCount["none"] = 0
+		}
+	}
+	// center of the 3-D Tic-Tac-Toe, cell 13, is priority 4, in machineMoveNonAxisPlane
+	if ttt3d.vecMoves[13] == "none" {
+		gameMove <- MoveCell{position: 13, priority: 3}
+		return
+	}
+
+	// priority 6 move, corners
+	for _, line := range corners {
+		for j := range line {
+			if ttt3d.vecMoves[line[j]] == "none" {
+				gameMove <- MoveCell{position: line[j], priority: 5}
+				return
+			}
+		}
+	}
+
+	// priority 7 move, sides
+	for _, line := range sides {
+		for j := range line {
+			if ttt3d.vecMoves[line[j]] == "none" {
+				gameMove <- MoveCell{position: line[j], priority: 6}
+				return
+			}
+		}
+	}
+}
+
+// machine move based on priority
+func (ttt3d *TicTacToe3D) machineMove() {
+	// loop over dimenions/axes and launch goroutines
+	//   go machineMoveDimension()
+	// loop over dimensions to collect moves
+	//   moveCell := <-dimMoves
+	//   store cell moves by priority in int list
+	// select highest priority move and assign to vecMoves
+
+	// create move channel for MoveCell struct
+	moveCell := make(chan MoveCell)
+	// prioritized cell moves
+	var cellMoves [movePriorities]int
+	for i := range cellMoves {
+		// assign to invalid cell
+		cellMoves[i] = -1
+	}
+	move := MoveCell{}
+
+	// loop over the three dimensions/axes and launch goroutines
+	for dim := range planeDim {
+		// run move on each axes's planes, each axis has 3 planes
+		go ttt3d.machineMoveDimension(dim, moveCell)
+	}
+
+	// run machine move on non-axis planes from diagonal corners and diagonal edges
+	// and goes through center cell 13
+	go ttt3d.machineMoveNonAxisPlane(moveCell)
+
+	// loop to collect machine moves from axes planes and non-Axis planes
+	for range planeDim + 1 {
+		move = <-moveCell
+		cellMoves[move.priority] = move.position
+	}
+
+	// find the highest priority move and assign to vecMoves
+	for i := range cellMoves {
+		if cellMoves[i] >= 0 {
+			ttt3d.vecMoves[cellMoves[i]] = "machine"
+			break
 		}
 	}
 }
@@ -981,9 +1351,9 @@ func handlePlayTicTacToe(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		movePosition = plane*planeDim2 + movePosition
+		movePosition = plane*planeDim2 + movePosition - 1
 		// Insert user's move, make machine move in response
-		status, err = ttt3d.playTicTacToe(movePosition - 1)
+		status, err = ttt3d.playTicTacToe(movePosition)
 		if err != nil {
 			fmt.Printf("playTicTacToe() error: %v\n", err)
 			plot.Status = fmt.Sprintf("playTicTacToe() error: %v", err.Error())
@@ -1009,7 +1379,7 @@ func handlePlayTicTacToe(w http.ResponseWriter, r *http.Request) {
 
 	// Construct the y-axis labels
 	ttt3d.plot.Ylabel = make([]string, ylabels)
-	y := []string{"C", "B", "A"}
+	y := []string{"", "C", "B", "A"}
 	for i := range ttt3d.plot.Ylabel {
 		ttt3d.plot.Ylabel[i] = y[i]
 	}
@@ -1064,6 +1434,98 @@ func handlePlayTicTacToe(w http.ResponseWriter, r *http.Request) {
 		ttt3d.plot.Disable9 = ""
 	}
 
+	if gameOver || ttt3d.vecMoves[9] != "none" {
+		ttt3d.plot.Disable11 = "disabled"
+	} else {
+		ttt3d.plot.Disable11 = ""
+	}
+	if gameOver || ttt3d.vecMoves[10] != "none" {
+		ttt3d.plot.Disable12 = "disabled"
+	} else {
+		ttt3d.plot.Disable12 = ""
+	}
+	if gameOver || ttt3d.vecMoves[11] != "none" {
+		ttt3d.plot.Disable13 = "disabled"
+	} else {
+		ttt3d.plot.Disable13 = ""
+	}
+	if gameOver || ttt3d.vecMoves[12] != "none" {
+		ttt3d.plot.Disable14 = "disabled"
+	} else {
+		ttt3d.plot.Disable14 = ""
+	}
+	if gameOver || ttt3d.vecMoves[13] != "none" {
+		ttt3d.plot.Disable15 = "disabled"
+	} else {
+		ttt3d.plot.Disable15 = ""
+	}
+	if gameOver || ttt3d.vecMoves[14] != "none" {
+		ttt3d.plot.Disable16 = "disabled"
+	} else {
+		ttt3d.plot.Disable16 = ""
+	}
+	if gameOver || ttt3d.vecMoves[15] != "none" {
+		ttt3d.plot.Disable17 = "disabled"
+	} else {
+		ttt3d.plot.Disable17 = ""
+	}
+	if gameOver || ttt3d.vecMoves[16] != "none" {
+		ttt3d.plot.Disable18 = "disabled"
+	} else {
+		ttt3d.plot.Disable18 = ""
+	}
+	if gameOver || ttt3d.vecMoves[17] != "none" {
+		ttt3d.plot.Disable19 = "disabled"
+	} else {
+		ttt3d.plot.Disable19 = ""
+	}
+
+	if gameOver || ttt3d.vecMoves[18] != "none" {
+		ttt3d.plot.Disable21 = "disabled"
+	} else {
+		ttt3d.plot.Disable21 = ""
+	}
+	if gameOver || ttt3d.vecMoves[19] != "none" {
+		ttt3d.plot.Disable22 = "disabled"
+	} else {
+		ttt3d.plot.Disable22 = ""
+	}
+	if gameOver || ttt3d.vecMoves[20] != "none" {
+		ttt3d.plot.Disable23 = "disabled"
+	} else {
+		ttt3d.plot.Disable23 = ""
+	}
+	if gameOver || ttt3d.vecMoves[21] != "none" {
+		ttt3d.plot.Disable24 = "disabled"
+	} else {
+		ttt3d.plot.Disable24 = ""
+	}
+	if gameOver || ttt3d.vecMoves[22] != "none" {
+		ttt3d.plot.Disable25 = "disabled"
+	} else {
+		ttt3d.plot.Disable25 = ""
+	}
+	if gameOver || ttt3d.vecMoves[23] != "none" {
+		ttt3d.plot.Disable26 = "disabled"
+	} else {
+		ttt3d.plot.Disable26 = ""
+	}
+	if gameOver || ttt3d.vecMoves[24] != "none" {
+		ttt3d.plot.Disable27 = "disabled"
+	} else {
+		ttt3d.plot.Disable27 = ""
+	}
+	if gameOver || ttt3d.vecMoves[25] != "none" {
+		ttt3d.plot.Disable28 = "disabled"
+	} else {
+		ttt3d.plot.Disable28 = ""
+	}
+	if gameOver || ttt3d.vecMoves[26] != "none" {
+		ttt3d.plot.Disable29 = "disabled"
+	} else {
+		ttt3d.plot.Disable29 = ""
+	}
+
 	// Execute data on HTML template
 	// Write to HTTP using template and grid
 	if err := tmplTicTacToe3D.Execute(w, ttt3d.plot); err != nil {
@@ -1071,8 +1533,89 @@ func handlePlayTicTacToe(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// map plane cells in each axis to the actual cell number
+func createCellMaps() {
+	const (
+		naxes   = 3
+		nplanes = 3
+		dim     = 3
+	)
+
+	// allocate
+	tictactoe3d := make([][][]int, dim)
+	for i := range tictactoe3d {
+		tictactoe3d[i] = make([][]int, dim)
+		for j := range tictactoe3d[i] {
+			tictactoe3d[i][j] = make([]int, dim)
+		}
+	}
+
+	// initialize to the actual cell numbers
+	for i := range tictactoe3d {
+		for j := range tictactoe3d[i] {
+			for k := range tictactoe3d[i][j] {
+				tictactoe3d[i][j][k] = i*dim*dim + j*dim + k
+			}
+		}
+	}
+
+	// allocate
+	cellMap = make([][][](int), naxes)
+	for i := range cellMap {
+		cellMap[i] = make([][](int), nplanes)
+		for j := range cellMap[i] {
+			cellMap[i][j] = make([](int), ncells/3)
+		}
+	}
+
+	// set the cell for each axis i, j, k = 0, 1, 2
+
+	// first axis, planes in j-k, normal to i = 0
+	for i := range dim {
+		for j := range dim {
+			for k := range dim {
+				cellMap[0][i][j*dim+k] = tictactoe3d[i][j][k]
+			}
+		}
+	}
+	// second axis, planes in i-k, normal to j = 1
+	for j := range dim {
+		for i := range dim {
+			for k := range dim {
+				cellMap[1][j][i*dim+k] = tictactoe3d[i][j][k]
+			}
+		}
+	}
+
+	// third axis, planes in i-j, normal to k = 2
+	for k := range dim {
+		for i := range dim {
+			for j := range dim {
+				cellMap[2][k][i*dim+j] = tictactoe3d[i][j][k]
+			}
+		}
+	}
+}
+
+// dimension-plane moves
+func createDimPlaneMoves() {
+	dimPlaneMoves = make([][][]string, planeDim)
+	for i := range dimPlaneMoves {
+		dimPlaneMoves[i] = make([][]string, planeDim)
+		for j := range dimPlaneMoves[i] {
+			dimPlaneMoves[i][j] = make([]string, planeDim2)
+		}
+	}
+}
+
 // executive creates the HTTP handlers, listens and serves
 func main() {
+	// create cell maps for each axis's planes for the game status
+	createCellMaps()
+
+	// create move containers for dimension and plane
+	createDimPlaneMoves()
+
 	// Set up HTTP servers with handlers for plying Tic Tac Toe
 
 	// Create HTTP handler for playing the game

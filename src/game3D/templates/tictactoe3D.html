@@ -10,17 +10,30 @@
 				font-size: 12px;
 				font-family: Arial, Helvetica, sans-serif;
 				width: 100px;
-				text-align: lrighteft;
+				text-align:left;
 				padding-right: 10px;
 			}
-
-			.options input {
-				width: 100px;
-			}
-
 			#outer-container {
 				display: flex;
 				flex-direction: row;
+			}
+
+			#ylabel-container {
+				display: flex;
+				font-size: 18px;
+				font-weight: bolder;
+				flex-direction: column;
+				width:40px;
+				justify-content: space-between;
+			}
+
+			div.ylabel {
+				text-align: right;
+				flex: 0 0 60px;
+			}
+
+			div.ylabel:first-child {
+				flex: 0 0 10px;
 			}
 
 			div.grid {
@@ -114,7 +127,7 @@
 				</div>
 			</div>
 			<div id="form">
-				<form action="http://127.0.0.1:8080/tictactoe3d" method="post">
+				<form action="http://127.0.0.1:8080/tictactoe3D" method="post">
 					<fieldset>
 						<legend>Tic-Tac-Toe3D Parameters <span class="userlegend">user X</span> <span class="machinelegend">machine O</span></legend>
 						<p> Choose the plane and use the respective select list to select the next move from the
@@ -122,15 +135,16 @@
                            Click <i>Submit</i> after each choice is made.  A 3-D plot of moves will be shown.
 					   </p>
 					   <div class="options">
-							<p>  Select plane A, B, or C for next move position
-								<b />
-								<label for="planeA">Plane A</label>
+						    <div>
+						        Select plane A, B, or C for next move position
+								<br />
 								<input type="radio" name="planeselect" id="planeA" value="planeA" checked/>
-								<label for="planeB">Plane B</label>
+								<label for="planeA">Plane A</label>
 								<input type="radio" name="planeselect" id="planeB" value="planeB" />
+								<label for="planeB">Plane B</label>
+								<input type="radio" name="planeselect" id="planeC"  value="planeC" />
 								<label for="planeC">Plane C</label>
-								<input type="radio" name="planeselect" id="planeC"  value="planeC"
-						    </p>
+							</div>
 							<label for="movepositionA" class="movepositionA">Move Position Plane A:</label>
 							<select id="movepositionA" name="movepositionA" required>
 								<option value="startnewgame" selected>Start new game</option>
@@ -144,6 +158,7 @@
 								<option value="8" {{.Disable8}}>8</option>
 								<option value="9" {{.Disable9}}>9</option>
 							</select>
+							<br />
 							<label for="movepositionB" class="movepositionB">Move Position Plane B:</label>
 							<select id="movepositionB" name="movepositionB" required>
 								<option value="startnewgame" selected>Start new game</option>
@@ -157,6 +172,7 @@
 								<option value="8" {{.Disable18}}>8</option>
 								<option value="9" {{.Disable19}}>9</option>
 							</select>
+							<br />
 							<label for="movepositionC" class="movepositionC">Move Position Plane C:</label>
 							<select id="movepositionC" name="movepositionC" required>
 								<option value="startnewgame" selected>Start new game</option>

@@ -5,98 +5,86 @@ package main
 
 import "fmt"
 
-const (
-	dim = 3
-)
+// map plane cells in each axis to the actual cell number
+func createCellMaps() {
+	const (
+		naxes   = 3
+		nplanes = 3
+		dim     = 3
+		ncells  = 27
+	)
 
-type TicTacToe3D struct {
-	tensorMoves [][][]int
-	vecMoves    [](*int)
-}
-
-func newTicTacToe3D() *TicTacToe3D {
 	// allocate
-	cube := make([][][]int, dim)
-	vecMoves := make([](*int), dim*dim*dim)
-	for i := range cube {
-		cube[i] = make([][]int, dim)
-		for j := range cube[i] {
-			cube[i][j] = make([]int, dim)
+	tictactoe3d := make([][][]int, dim)
+	for i := range tictactoe3d {
+		tictactoe3d[i] = make([][]int, dim)
+		for j := range tictactoe3d[i] {
+			tictactoe3d[i][j] = make([]int, dim)
 		}
 	}
-	ttt3D := TicTacToe3D{tensorMoves: cube, vecMoves: vecMoves}
-	return &ttt3D
-}
 
-// initialize
-func (ttt *TicTacToe3D) initTicTacToe3D() {
-	for i := range ttt.tensorMoves {
-		for j := range ttt.tensorMoves[i] {
-			for k := range ttt.tensorMoves[i][j] {
-				ttt.tensorMoves[i][j][k] = i*dim*dim + j*dim + k
-				ttt.vecMoves[i*dim*dim+j*dim+k] = &ttt.tensorMoves[i][j][k]
-				fmt.Printf("%d, ", ttt.tensorMoves[i][j][k])
+	// initialize to the actual cell numbers
+	for i := range tictactoe3d {
+		for j := range tictactoe3d[i] {
+			for k := range tictactoe3d[i][j] {
+				tictactoe3d[i][j][k] = i*dim*dim + j*dim + k
+				fmt.Printf("%d, ", tictactoe3d[i][j][k])
 			}
 		}
 	}
 	fmt.Println()
-}
+	fmt.Println()
 
-// test
-func (ttt *TicTacToe3D) testTicTacToe3D() {
-	// first dimension, planes in i-j, normal to k
-	fmt.Println("k dimension in tensorMoves[i][j][k]")
+	// allocate
+	cellMap := make([][][](int), naxes)
+	for i := range cellMap {
+		cellMap[i] = make([][](int), nplanes)
+		for j := range cellMap[i] {
+			cellMap[i][j] = make([](int), ncells/3)
+		}
+	}
+
+	// set the cell for each axis i, j, k = 0, 1, 2
+
+	// first axis, planes in j-k, normal to i = 0
 	for i := range dim {
+		fmt.Printf("first axis, plane = %d\n", i)
 		for j := range dim {
 			for k := range dim {
-				fmt.Printf("%d, ", ttt.tensorMoves[i][j][k])
+				cellMap[0][i][j*dim+k] = tictactoe3d[i][j][k]
+				fmt.Printf("%d ", cellMap[0][i][j*dim+k])
 			}
-			fmt.Println()
-			for k := range dim {
-				fmt.Printf("%d, ", *ttt.vecMoves[i*dim*dim+j*dim+k])
-			}
-			fmt.Println()
 		}
+		fmt.Println()
 	}
-
-	// second dimension, planes in j-k, normal to i
-	fmt.Println("j dimension in tensorMoves[i][j][k]")
-	for i := range dim {
-		for k := range dim {
-			for j := range dim {
-				fmt.Printf("%d, ", ttt.tensorMoves[i][j][k])
-			}
-			fmt.Println()
-			for j := range dim {
-				fmt.Printf("%d, ", *ttt.vecMoves[i*dim*dim+j*dim+k])
-			}
-			fmt.Println()
-		}
-	}
-
-	// third dimension, planes in i-k, normal to j
-	fmt.Println("i dimension in tensorMoves[i][j][k]")
+	fmt.Println()
+	// second axis, planes in i-k, normal to j = 1
 	for j := range dim {
-		for k := range dim {
-			for i := range dim {
-				fmt.Printf("%d, ", ttt.tensorMoves[i][j][k])
+		fmt.Printf("second axis, plane = %d\n", j)
+		for i := range dim {
+			for k := range dim {
+				cellMap[1][j][i*dim+k] = tictactoe3d[i][j][k]
+				fmt.Printf("%d ", cellMap[1][j][i*dim+k])
 			}
-			fmt.Println()
-			for i := range dim {
-				fmt.Printf("%d, ", *ttt.vecMoves[i*dim*dim+j*dim+k])
-			}
-			fmt.Println()
 		}
+		fmt.Println()
 	}
+	fmt.Println()
+
+	// third axis, planes in i-j, normal to k
+	for k := range dim {
+		fmt.Printf("third axis, plane = %d\n", k)
+		for i := range dim {
+			for j := range dim {
+				cellMap[2][k][i*dim+j] = tictactoe3d[i][j][k]
+				fmt.Printf("%d ", cellMap[2][k][i*dim+j])
+			}
+		}
+		fmt.Println()
+	}
+	fmt.Println()
 }
 
 func main() {
-	// create new TicTacToe3D
-	ttt := newTicTacToe3D()
-
-	// Initialize
-	ttt.initTicTacToe3D()
-
-	// test
-	ttt.testTicTacToe3D()
+ createCellMaps()
 }
