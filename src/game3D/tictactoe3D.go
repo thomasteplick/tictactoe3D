@@ -14,6 +14,7 @@ a move is the following priority:
 	5.  Move to center cell = 5 if unoccupied
 	6.  Move to a corner cell if unoccupied
 	7.  Move to a side cell
+	8.  No moves available
 Once a position is chosen it cannot be changed; it is disabled in the select list.
 The machine cannot lose; it can only win or tie.
 */
@@ -40,7 +41,7 @@ const (
 	fileTicTacToe3D  = "templates/tictactoe3D.html" // html for tic-tac-toe
 	patternTicTacToe = "/tictactoe3D"               // http handler for playing TicTacToe3D
 	xlabels          = 11                           // # labels on x axis
-	ylabels          = 4                            // # labels on y axis
+	ylabels          = 3                            // # labels on y axis
 	movepositions    = "movepositions.csv"          // move positions:  list of (position,player)
 	dataDir          = "data/"                      // directory for player positions
 	rows             = 300                          // rows in canvas
@@ -53,7 +54,7 @@ const (
 	planeSize        = 100                          // plane size in the y direction.
 	cellSize         = planeSize / planeDim         // cell dimensions in x and y
 	nsegments        = 7                            // number of segments in 7-segment number
-	movePriorities   = 7                            // number of machine move priorities
+	movePriorities   = 8                            // number of machine move priorities
 )
 
 // Type to contain all the HTML template actions
@@ -359,7 +360,7 @@ func (ttt3d *TicTacToe3D) drawColor() {
 
 		// loop over this cell and incorporate x dimension skew
 		for y := yStart; y < yStart+cellSize; y++ {
-			for x := xStart; x < xStart+cellSize; x++ {
+			for x := xStart; x < xStart+2*cellSize; x++ {
 				row := ttt3d.ymax - y
 				col := x - ttt3d.xmin
 				ttt3d.plot.Grid[row*cols+col] = ttt3d.vecMoves[cell]
@@ -421,8 +422,6 @@ func (ttt3d *TicTacToe3D) drawCell3Stat() {
 	// plot.Grid
 	switch ttt3d.status {
 	case "win":
-	case "lose":
-		fmt.Printf("win/lose status called in drawCell3Stat, draw a line through winning/losing cells\n")
 		// draw a line through the winning/losing cells
 		for i := range len(ttt3d.cells) - 1 {
 			first := ttt3d.cells[i]
@@ -441,7 +440,31 @@ func (ttt3d *TicTacToe3D) drawCell3Stat() {
 			for range npts {
 				row := int((float64(ttt3d.ymax) - interpY) + .5)
 				col := int((interpX - float64(ttt3d.xmin)) + .5)
-				ttt3d.plot.Grid[row*cols+col] = "online"
+				ttt3d.plot.Grid[row*cols+col] = "winloseline"
+				interpX += delx
+				interpY += dely
+			}
+		}
+	case "lose":
+		// draw a line through the winning/losing cells
+		for i := range len(ttt3d.cells) - 1 {
+			first := ttt3d.cells[i]
+			second := ttt3d.cells[i+1]
+			x1 := float64(ttt3d.positions[first].xmid)
+			y1 := float64(ttt3d.positions[first].ymid)
+			x2 := float64(ttt3d.positions[second].xmid)
+			y2 := float64(ttt3d.positions[second].ymid)
+			// interpolate this number of points proportional to Euclidean distance
+			npts := int(math.Sqrt(float64((x1-x2)*(x1-x2) + (y1-y2)*(y1-y2))))
+			delx := float64((x2 - x1)) / float64(npts)
+			dely := float64((y2 - y1)) / float64(npts)
+			// loop to draw the points
+			interpX := x1
+			interpY := y1
+			for range npts {
+				row := int((float64(ttt3d.ymax) - interpY) + .5)
+				col := int((interpX - float64(ttt3d.xmin)) + .5)
+				ttt3d.plot.Grid[row*cols+col] = "winloseline"
 				interpX += delx
 				interpY += dely
 			}
@@ -556,8 +579,7 @@ func planeStatus(ctx context.Context, chanStatus chan<- Cell3Stat, vecMoves []st
 	// upper left to lower right, main diagonal
 	if matMoves[0][0] != "none" &&
 		matMoves[0][0] == matMoves[1][1] &&
-		matMoves[0][0] == matMoves[2][2] &&
-		matMoves[1][1] == matMoves[2][2] {
+		matMoves[0][0] == matMoves[2][2] {
 		status = "win"
 		if matMoves[0][0] == "machine" {
 			status = "lose"
@@ -576,8 +598,7 @@ func planeStatus(ctx context.Context, chanStatus chan<- Cell3Stat, vecMoves []st
 	// upper right to lower left, cross diagonal
 	if matMoves[0][2] != "none" &&
 		matMoves[0][2] == matMoves[1][1] &&
-		matMoves[0][2] == matMoves[2][0] &&
-		matMoves[1][1] == matMoves[2][0] {
+		matMoves[0][2] == matMoves[2][0] {
 		status = "win"
 		if matMoves[0][2] == "machine" {
 			status = "lose"
@@ -726,7 +747,7 @@ func (ttt3d *TicTacToe3D) nonAxisPlaneStatus(ctxgame context.Context, gameStatus
 	if ttt3d.vecMoves[2] == ttt3d.vecMoves[13] &&
 		ttt3d.vecMoves[2] == ttt3d.vecMoves[24] {
 		status = "win"
-		if ttt3d.vecMoves[0] == "machine" {
+		if ttt3d.vecMoves[2] == "machine" {
 			status = "lose"
 		}
 		select {
@@ -743,7 +764,7 @@ func (ttt3d *TicTacToe3D) nonAxisPlaneStatus(ctxgame context.Context, gameStatus
 	if ttt3d.vecMoves[6] == ttt3d.vecMoves[13] &&
 		ttt3d.vecMoves[6] == ttt3d.vecMoves[20] {
 		status = "win"
-		if ttt3d.vecMoves[0] == "machine" {
+		if ttt3d.vecMoves[6] == "machine" {
 			status = "lose"
 		}
 		select {
@@ -760,7 +781,7 @@ func (ttt3d *TicTacToe3D) nonAxisPlaneStatus(ctxgame context.Context, gameStatus
 	if ttt3d.vecMoves[8] == ttt3d.vecMoves[13] &&
 		ttt3d.vecMoves[8] == ttt3d.vecMoves[18] {
 		status = "win"
-		if ttt3d.vecMoves[0] == "machine" {
+		if ttt3d.vecMoves[8] == "machine" {
 			status = "lose"
 		}
 		select {
@@ -778,7 +799,7 @@ func (ttt3d *TicTacToe3D) nonAxisPlaneStatus(ctxgame context.Context, gameStatus
 	if ttt3d.vecMoves[1] == ttt3d.vecMoves[13] &&
 		ttt3d.vecMoves[1] == ttt3d.vecMoves[25] {
 		status = "win"
-		if ttt3d.vecMoves[0] == "machine" {
+		if ttt3d.vecMoves[1] == "machine" {
 			status = "lose"
 		}
 		select {
@@ -795,7 +816,7 @@ func (ttt3d *TicTacToe3D) nonAxisPlaneStatus(ctxgame context.Context, gameStatus
 	if ttt3d.vecMoves[5] == ttt3d.vecMoves[13] &&
 		ttt3d.vecMoves[5] == ttt3d.vecMoves[21] {
 		status = "win"
-		if ttt3d.vecMoves[0] == "machine" {
+		if ttt3d.vecMoves[5] == "machine" {
 			status = "lose"
 		}
 		select {
@@ -812,7 +833,7 @@ func (ttt3d *TicTacToe3D) nonAxisPlaneStatus(ctxgame context.Context, gameStatus
 	if ttt3d.vecMoves[7] == ttt3d.vecMoves[13] &&
 		ttt3d.vecMoves[7] == ttt3d.vecMoves[19] {
 		status = "win"
-		if ttt3d.vecMoves[0] == "machine" {
+		if ttt3d.vecMoves[7] == "machine" {
 			status = "lose"
 		}
 		select {
@@ -829,7 +850,7 @@ func (ttt3d *TicTacToe3D) nonAxisPlaneStatus(ctxgame context.Context, gameStatus
 	if ttt3d.vecMoves[3] == ttt3d.vecMoves[13] &&
 		ttt3d.vecMoves[3] == ttt3d.vecMoves[23] {
 		status = "win"
-		if ttt3d.vecMoves[0] == "machine" {
+		if ttt3d.vecMoves[3] == "machine" {
 			status = "lose"
 		}
 		select {
@@ -840,6 +861,17 @@ func (ttt3d *TicTacToe3D) nonAxisPlaneStatus(ctxgame context.Context, gameStatus
 		case <-ctxgame.Done():
 			return
 		}
+	}
+
+	// don't check for draw because other dimension planes do so
+	// and checking here will be redundant
+	select {
+	case gameStatus <- Cell3Stat{
+		cells:  [3]int{},
+		status: status}:
+		return
+	case <-ctxgame.Done():
+		return
 	}
 }
 
@@ -1015,6 +1047,9 @@ func machineMovePlane(dimMove chan<- MoveCell, vecMoves []string, axis int, plan
 			return
 		}
 	}
+
+	// priority 8, this plane has no available move entries
+	dimMove <- MoveCell{position: -1, priority: 7}
 }
 
 // machineMoveDimension() finds the next move for the machine for a dimension/axis
@@ -1022,6 +1057,7 @@ func (ttt3d *TicTacToe3D) machineMoveDimension(axis int, gameMove chan<- MoveCel
 	// create goroutines for each plane in this axis, the axes are orthogonal
 	// send the vecMoves for the plane and the cell mapping
 	// send the dimension move channel
+	// return the highest priority move in gameMove channel
 
 	dimMove := make(chan MoveCell)
 	moveCell := MoveCell{}
@@ -1147,6 +1183,10 @@ func (ttt3d *TicTacToe3D) machineMoveNonAxisPlane(gameMove chan<- MoveCell) {
 			}
 		}
 	}
+
+	// priority 8, this plane has no available move entries
+	gameMove <- MoveCell{position: -1, priority: 7}
+
 }
 
 // machine move based on priority
@@ -1239,14 +1279,42 @@ func (ttt3d *TicTacToe3D) playTicTacToe(moveposition int) (string, error) {
 	switch status {
 	case "win":
 		ttt3d.plot.GameResult = "gamewin"
+		var plane [3]string
+		for i, cell := range ttt3d.cells {
+			quo := cell / planeDim2
+			switch quo {
+			case 0:
+				plane[i] = "A"
+			case 1:
+				plane[i] = "B"
+			default:
+				plane[i] = "C"
+			}
+		}
 		// enter status of game in plot.Status
-		ttt3d.plot.Status = fmt.Sprintf("Game status: %s, winning cells: %d, %d, %d",
-			status, ttt3d.cells[0], ttt3d.cells[1], ttt3d.cells[2])
+		ttt3d.plot.Status = fmt.Sprintf("Game status: %s, winning cells: %s-%d, %s-%d, %s-%d",
+			status, plane[0], ttt3d.cells[0]%planeDim2+1,
+			plane[1], ttt3d.cells[1]%planeDim2+1,
+			plane[2], ttt3d.cells[2]%planeDim2+1)
 	case "lose":
 		ttt3d.plot.GameResult = "gamelose"
+		var plane [3]string
+		for i, cell := range ttt3d.cells {
+			quo := cell / planeDim2
+			switch quo {
+			case 0:
+				plane[i] = "A"
+			case 1:
+				plane[i] = "B"
+			default:
+				plane[i] = "C"
+			}
+		}
 		// enter status of game in plot.Status
-		ttt3d.plot.Status = fmt.Sprintf("Game status: %s, losing cells: %d, %d, %d",
-			status, ttt3d.cells[0], ttt3d.cells[1], ttt3d.cells[2])
+		ttt3d.plot.Status = fmt.Sprintf("Game status: %s, winning cells: %s-%d, %s-%d, %s-%d",
+			status, plane[0], ttt3d.cells[0]%planeDim2+1,
+			plane[1], ttt3d.cells[1]%planeDim2+1,
+			plane[2], ttt3d.cells[2]%planeDim2+1)
 	case "draw":
 		ttt3d.plot.GameResult = "gamedraw"
 		// enter status of game in plot.Status
@@ -1379,7 +1447,7 @@ func handlePlayTicTacToe(w http.ResponseWriter, r *http.Request) {
 
 	// Construct the y-axis labels
 	ttt3d.plot.Ylabel = make([]string, ylabels)
-	y := []string{"", "C", "B", "A"}
+	y := []string{"C", "B", "A"}
 	for i := range ttt3d.plot.Ylabel {
 		ttt3d.plot.Ylabel[i] = y[i]
 	}
