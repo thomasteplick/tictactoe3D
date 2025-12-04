@@ -46,6 +46,7 @@ motto of <i>share data by communicating</i> and not <i>communicate by sharing da
 <h4>Game after several moves.  User is blue X and machine is red O.</h4>
 <img width="1142" height="680" alt="image" src="https://github.com/user-attachments/assets/a32aad7f-2c33-4098-8acf-b1c35168b136" />
 <h4>Machine wins the game showing matching cells with yellow line.</h4>
+<img width="1139" height="680" alt="image" src="https://github.com/user-attachments/assets/e1885557-9ade-4729-94d3-54374f686924" />
 <h4>User wins the game showing matching cells with yellow line.
 <img width="1143" height="683" alt="image" src="https://github.com/user-attachments/assets/6c905664-64e7-4d24-9d2e-73fe88517587" />	
 <h4>Game ends in a draw.</h4>
