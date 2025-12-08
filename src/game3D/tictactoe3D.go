@@ -138,11 +138,19 @@ type MoveCell struct {
 	priority int
 }
 
+// location of the cell in the axis and plane
+type Location struct {
+	plane int
+	cell  int
+}
+
 // global variables for parse and execution of the html template
 // global variable for assigning cells to an index in [0,8]
+// global variable for assigning cell
 var (
 	tmplTicTacToe3D *template.Template
 	cellMap         [][][]int
+	cellMapReverse  [][]Location
 	dimPlaneMoves   [][][]string
 )
 
@@ -152,7 +160,7 @@ func init() {
 }
 
 // newTicTacToe3D constructs an instance
-func newTicTacToe3D(plot *PlotT) (*TicTacToe3D, error) {
+func newTicTacToe3D(plot *PlotT, axis int) (*TicTacToe3D, error) {
 	// Read the training parameters in the HTML Form
 
 	ttt3d := TicTacToe3D{
@@ -244,12 +252,17 @@ func newTicTacToe3D(plot *PlotT) (*TicTacToe3D, error) {
 
 	// define cell positions 1-9 middle, accounting for x skew
 	for n := range ncells {
+		// map cell 0-26 to a plane 0,1,2
 		// map cell 0-26 to 0-8 in a plane
 		// map cell 0-26 to row,col (0,1,2) in a plane
-		plane := n / planeDim2
-		cell := n % planeDim2
+		//plane := n / planeDim2
+		//cell := n % planeDim2
+
+		plane := cellMapReverse[axis][n].plane
+		cell := cellMapReverse[axis][n].cell
 		row := cell / planeDim
 		col := cell % planeDim
+
 		// define bottom left corner of a cell as a reference
 		// x-axis is left to right, y-axis is bottom to top
 		// x-axis accounts for skew of 45 deg
@@ -342,28 +355,30 @@ func (ttt3d *TicTacToe3D) drawNumber(i int, pos *Position) {
 }
 
 // insert background colors blue for user, red for machine, white for none
-func (ttt3d *TicTacToe3D) drawColor() {
+func (ttt3d *TicTacToe3D) drawColor(axis int) {
 	var (
 		xStart int
 		yStart int
 	)
 
 	// loop over cells 0-26
-	for cell := range ncells {
+	for n := range ncells {
 		// 3 planes in [0,1,2], each has 9 cells in [0,...,8]
-		plane := cell / planeDim2
-		baseCell := cell % planeDim2
-		baseRow := baseCell / planeDim
-		baseCol := baseCell % planeDim
-		yStart = plane*planeSize + (planeDim-baseRow-1)*cellSize
-		xStart = 2*baseCol*cellSize + (planeDim-baseRow-1)*cellSize
+		//plane := cell / planeDim2
+		//baseCell := cell % planeDim2
+		plane := cellMapReverse[axis][n].plane
+		cell := cellMapReverse[axis][n].cell
+		row := cell / planeDim
+		col := cell % planeDim
+		yStart = plane*planeSize + (planeDim-row-1)*cellSize
+		xStart = 2*col*cellSize + (planeDim-row-1)*cellSize
 
 		// loop over this cell and incorporate x dimension skew
 		for y := yStart; y < yStart+cellSize; y++ {
 			for x := xStart; x < xStart+2*cellSize; x++ {
 				row := ttt3d.ymax - y
 				col := x - ttt3d.xmin
-				ttt3d.plot.Grid[row*cols+col] = ttt3d.vecMoves[cell]
+				ttt3d.plot.Grid[row*cols+col] = ttt3d.vecMoves[n]
 			}
 			// skew in x
 			xStart++
@@ -470,15 +485,15 @@ func (ttt3d *TicTacToe3D) drawCell3Stat() {
 			}
 		}
 	case "draw":
-		fmt.Printf("draw status called in drawCell3Stat, not used")
+		fmt.Println("draw status called in drawCell3Stat, not used")
 	case "continue":
-		fmt.Printf("continue status called in drawCell3Stat, not used")
+		fmt.Println("continue status called in drawCell3Stat, not used")
 	}
 }
 
 // gridFill inserts player moves using red and blue cell background color,
 // draws Xs and Os for user and machine, draws line through cells for win/lose
-func (ttt3d *TicTacToe3D) gridFill(status string) error {
+func (ttt3d *TicTacToe3D) gridFill(status string, axis int) error {
 
 	// Mark the data x-y coordinate online at the corresponding
 	// grid row/column.
@@ -488,7 +503,7 @@ func (ttt3d *TicTacToe3D) gridFill(status string) error {
 	ttt3d.plot.Ylabel = make([]string, ylabels)
 
 	// first insert background colors blue for user, red for machine, white for none
-	ttt3d.drawColor()
+	ttt3d.drawColor(axis)
 
 	// draw crossed horizontal and vertical lines
 	// write over any background colors that get in the way
@@ -653,6 +668,7 @@ func (ttt3d *TicTacToe3D) dimensionStatus(ctxgame context.Context, axis int, gam
 
 	dimStatus := make(chan Cell3Stat)
 	ctxdim, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	cell3stat := Cell3Stat{}
 	status := "continue"
 	// copy the moves from vecMoves to this dimension and all planes
@@ -669,18 +685,16 @@ func (ttt3d *TicTacToe3D) dimensionStatus(ctxgame context.Context, axis int, gam
 		select {
 		case cell3stat = <-dimStatus:
 			status = cell3stat.status
-			ttt3d.status = status
 			//  check for win,lose
 			// save status and cells
 			if status == "win" || status == "lose" {
 				// send back cells in win/lose
 				ttt3d.cells = cell3stat.cells
+				cancel()
 				select {
 				case gameStatus <- cell3stat:
-					cancel()
 					return
 				case <-ctxgame.Done():
-					cancel()
 					return
 				}
 			}
@@ -690,12 +704,10 @@ func (ttt3d *TicTacToe3D) dimensionStatus(ctxgame context.Context, axis int, gam
 				drawCount++
 				// need all axes planes to return draw
 				if drawCount != planeDim {
-					ttt3d.status = "continue"
 					status = "continue"
 				}
 			}
 		case <-ctxgame.Done():
-			cancel()
 			return
 		}
 	}
@@ -705,7 +717,6 @@ func (ttt3d *TicTacToe3D) dimensionStatus(ctxgame context.Context, axis int, gam
 		status: status}:
 	case <-ctxgame.Done():
 	}
-	cancel()
 }
 
 // non-axis planes that can have three-in-a-row
@@ -882,6 +893,7 @@ func (ttt3d *TicTacToe3D) gameStatus() string {
 	// create gameStatus channel and cancel context
 	gameStatus := make(chan Cell3Stat)
 	ctxgame, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	cell3stat := Cell3Stat{}
 
 	// loop over the three dimensions/axes
@@ -903,6 +915,7 @@ func (ttt3d *TicTacToe3D) gameStatus() string {
 		// save status and cells
 		if status == "win" || status == "lose" {
 			// save cells if win/lose, then return
+			cancel()
 			ttt3d.cells = cell3stat.cells
 			break
 		}
@@ -917,7 +930,6 @@ func (ttt3d *TicTacToe3D) gameStatus() string {
 			}
 		}
 	}
-	cancel()
 	return status
 }
 
@@ -1234,7 +1246,9 @@ func (ttt3d *TicTacToe3D) machineMove() {
 }
 
 // play the game, get user move and machine move
-func (ttt3d *TicTacToe3D) playTicTacToe(moveposition int) (string, error) {
+func (ttt3d *TicTacToe3D) playTicTacToe(moveposition int, viewmove string) (string, error) {
+
+	var status string
 	// open movepositions file and store the existing moves
 	f, err := os.Open(filepath.Join(dataDir, movepositions))
 	if err != nil {
@@ -1261,18 +1275,24 @@ func (ttt3d *TicTacToe3D) playTicTacToe(moveposition int) (string, error) {
 		}
 	}
 
-	// store user's position
-	ttt3d.vecMoves[moveposition] = "user"
+	if viewmove == "move" {
+		// store user's position
+		ttt3d.vecMoves[moveposition] = "user"
 
-	// determine if game is over
-	status := ttt3d.gameStatus()
+		// determine if game is over
+		status = ttt3d.gameStatus()
 
-	// continue play
-	if status == "continue" {
-		// determine machine move and insert into ttt3d.vecMoves
-		ttt3d.machineMove()
+		// continue play
+		if status == "continue" {
+			// determine machine move and insert into ttt3d.vecMoves
+			ttt3d.machineMove()
 
-		// determine if game over:  win lose, tie
+			// determine if game over:  win lose, tie
+			status = ttt3d.gameStatus()
+		}
+		// viewmove == "view"
+	} else {
+		// determine if game is over
 		status = ttt3d.gameStatus()
 	}
 
@@ -1350,10 +1370,22 @@ func handlePlayTicTacToe(w http.ResponseWriter, r *http.Request) {
 		status       string
 		plane        int
 		movePosition int
+		axis         int
 	)
 
+	// Get the axis
+	txt := r.FormValue("axisplane")
+	switch txt {
+	case "axisi":
+		axis = 0
+	case "axisj":
+		axis = 1
+	case "axisk":
+		axis = 2
+	}
+
 	// create TicTacToe3D instance to hold state
-	ttt3d, err := newTicTacToe3D(&plot)
+	ttt3d, err := newTicTacToe3D(&plot, axis)
 	if err != nil {
 		fmt.Printf("newMLP() error: %v\n", err)
 		plot.Status = fmt.Sprintf("newTicTacToe error: %v", err.Error())
@@ -1365,7 +1397,7 @@ func handlePlayTicTacToe(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Get the plane
-	txt := r.FormValue("planeselect")
+	txt = r.FormValue("planeselect")
 	switch txt {
 	case "planeA":
 		txt = r.FormValue("movepositionA")
@@ -1378,9 +1410,12 @@ func handlePlayTicTacToe(w http.ResponseWriter, r *http.Request) {
 		plane = 2
 	}
 
+	// Get view/move action
+	viewmove := r.FormValue("viewmove")
+
 	// Need move position to play the game, otherwise start a new one and
 	// delete the old moves
-	if len(txt) == 0 || txt == "startnewgame" {
+	if viewmove == "move" && (len(txt) == 0 || txt == "startnewgame") {
 		// Delete the old moves from previous game
 		// ignore error if file doesn't exist
 		os.Remove(filepath.Join(dataDir, movepositions))
@@ -1406,22 +1441,25 @@ func handlePlayTicTacToe(w http.ResponseWriter, r *http.Request) {
 			fmt.Fprintf(f, "%d,%s\n", i, ttt3d.vecMoves[i])
 		}
 
-		ttt3d.plot.Status = "Enter next move and Submit"
+		ttt3d.plot.Status = "Enter next move or change axis planes to view and Submit"
 	} else {
-		movePosition, err = strconv.Atoi(txt)
-		if err != nil {
-			fmt.Printf("Move position int conversion error: %v\n", err)
-			plot.Status = fmt.Sprintf("Move position conversion to int error: %v", err.Error())
-			// Write to HTTP using template and grid
-			if err := tmplTicTacToe3D.Execute(w, plot); err != nil {
-				log.Fatalf("Write to HTTP output using template with error: %v\n", err)
+		if viewmove == "move" {
+			movePosition, err = strconv.Atoi(txt)
+			if err != nil {
+				fmt.Printf("Move position int conversion error: %v\n", err)
+				plot.Status = fmt.Sprintf("Move position conversion to int error: %v", err.Error())
+				// Write to HTTP using template and grid
+				if err := tmplTicTacToe3D.Execute(w, plot); err != nil {
+					log.Fatalf("Write to HTTP output using template with error: %v\n", err)
+				}
+				return
 			}
-			return
-		}
 
-		movePosition = plane*planeDim2 + movePosition - 1
+			//movePosition = plane*planeDim2 + movePosition - 1
+			movePosition = cellMap[axis][plane][movePosition-1]
+		}
 		// Insert user's move, make machine move in response
-		status, err = ttt3d.playTicTacToe(movePosition)
+		status, err = ttt3d.playTicTacToe(movePosition, viewmove)
 		if err != nil {
 			fmt.Printf("playTicTacToe() error: %v\n", err)
 			plot.Status = fmt.Sprintf("playTicTacToe() error: %v", err.Error())
@@ -1434,7 +1472,7 @@ func handlePlayTicTacToe(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Put TicTacToe3D game moves in PlotT grid
-	err = ttt3d.gridFill(status)
+	err = ttt3d.gridFill(status, axis)
 	if err != nil {
 		fmt.Printf("gridFillInterp() error: %v\n", err)
 		plot.Status = fmt.Sprintf("gridFillInterp() error: %v", err.Error())
@@ -1636,30 +1674,38 @@ func createCellMaps() {
 		}
 	}
 
+	cellMapReverse = make([][]Location, naxes)
+	for i := range cellMapReverse {
+		cellMapReverse[i] = make([]Location, ncells)
+	}
+
 	// set the cell for each axis i, j, k = 0, 1, 2
 
-	// first axis, planes in j-k, normal to i = 0
+	// first axis, planes in j-k, normal to i
 	for i := range dim {
 		for j := range dim {
 			for k := range dim {
 				cellMap[0][i][j*dim+k] = tictactoe3d[i][j][k]
+				cellMapReverse[0][tictactoe3d[i][j][k]] = Location{plane: i, cell: j*dim + k}
 			}
 		}
 	}
-	// second axis, planes in i-k, normal to j = 1
+	// second axis, planes in i-k, normal to j
 	for j := range dim {
 		for i := range dim {
 			for k := range dim {
 				cellMap[1][j][i*dim+k] = tictactoe3d[i][j][k]
+				cellMapReverse[1][tictactoe3d[i][j][k]] = Location{plane: j, cell: i*dim + k}
 			}
 		}
 	}
 
-	// third axis, planes in i-j, normal to k = 2
+	// third axis, planes in i-j, normal to k
 	for k := range dim {
 		for i := range dim {
 			for j := range dim {
 				cellMap[2][k][i*dim+j] = tictactoe3d[i][j][k]
+				cellMapReverse[2][tictactoe3d[i][j][k]] = Location{plane: k, cell: i*dim + j}
 			}
 		}
 	}
