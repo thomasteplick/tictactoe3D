@@ -26,6 +26,9 @@ Once a position is chosen it cannot be changed; it is disabled in the select lis
 Begin a game by selecting a plane, A, B, or C, using the radio buttons.
 Select a cell, 1-9, in that plane from the drop-down select lists.  Start a new 
 game by selecting <i>Start a new game</i> in the chosen plane's drop-down select list.
+By selecting <i>Change Axis Planes to View</i> you can view the plot grid along a
+different axis, giving you a different perspective of the moves.  It may be easier
+to determine the next move to make if viewing planes orthogonal to a different axis.
 <b>The player who occupies the center cell has the greatest chance of winning.</b>
 </p>
 
