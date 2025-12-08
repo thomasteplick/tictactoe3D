@@ -50,8 +50,9 @@ motto of <i>share data by communicating</i> and not <i>communicate by sharing da
 <img width="1141" height="682" alt="image" src="https://github.com/user-attachments/assets/4fcd7af3-0f1b-486a-bdfd-c199299afc72" />
 <h4>Machine wins the game showing matching cells with yellow line.</h4>
 <img width="1139" height="683" alt="image" src="https://github.com/user-attachments/assets/fb8cb701-ea3a-4b28-83c8-a17440e0bded" />
-<h4>User wins the game showing matching cells with yellow line.
-
-
-
-
+<h4>User wins the game showing matching cells with yellow line, axis i.
+<img width="1138" height="685" alt="image" src="https://github.com/user-attachments/assets/d2c3d9ca-a4b1-448d-a77c-404060b0178c" />
+<h4>Different view of the user's win by choosing axis j</h4>
+<img width="1144" height="683" alt="image" src="https://github.com/user-attachments/assets/c0c0ae49-b13b-4d3d-b1a8-dcb70ae3b200" />
+<h4>Different view of the user's win by choosing axis k</h4>
+<img width="1142" height="685" alt="image" src="https://github.com/user-attachments/assets/4c7d75da-1679-4c5a-9f7c-8947f23039e6" />
