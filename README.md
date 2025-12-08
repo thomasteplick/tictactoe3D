@@ -16,7 +16,7 @@ a move has the following priorities:
 	<li>If a row, column, or diagonal has two Os and a space, move to the space</li>
 	<li>If a row, column, or diagonal has two Xs and a space, move to the space</li>
 	<li>If a row, column, or diagonal has one O and two spaces, move to one of the spaces</li>
-	<li>If the center cell of the 3-D object (13) is a space, move to the center cell
+	<li>If the center cell of the 3-D object (B-5) is a space, move to the center cell
 	<li>Move to the center of a plane cell (5) if it is a space</li>
 	<li>Move to a corner cell if it is a space</li>
 	<li>Move to a side cell that is a space</li>
