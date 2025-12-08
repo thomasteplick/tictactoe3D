@@ -45,14 +45,12 @@ motto of <i>share data by communicating</i> and not <i>communicate by sharing da
 </p>
 <img width="204" height="159" alt="image" src="https://github.com/user-attachments/assets/d6be0d30-ad31-4bb1-bd89-7e74ce41c6e2" />
 <h4>Start of the game showing empty cells and the plane/cell numbering system used.</h4>
-<img width="1142" height="679" alt="image" src="https://github.com/user-attachments/assets/49bf28ef-b9a9-4145-a6d7-b35bece19007" />
+<img width="1141" height="681" alt="image" src="https://github.com/user-attachments/assets/60b04681-a0a4-4090-8651-9913477331be" />
 <h4>Game after several moves.  User is blue X and machine is red O.</h4>
-<img width="1142" height="680" alt="image" src="https://github.com/user-attachments/assets/a32aad7f-2c33-4098-8acf-b1c35168b136" />
+<img width="1141" height="682" alt="image" src="https://github.com/user-attachments/assets/4fcd7af3-0f1b-486a-bdfd-c199299afc72" />
 <h4>Machine wins the game showing matching cells with yellow line.</h4>
-<img width="1139" height="680" alt="image" src="https://github.com/user-attachments/assets/e1885557-9ade-4729-94d3-54374f686924" />
+<img width="1139" height="683" alt="image" src="https://github.com/user-attachments/assets/fb8cb701-ea3a-4b28-83c8-a17440e0bded" />
 <h4>User wins the game showing matching cells with yellow line.
-<img width="1143" height="683" alt="image" src="https://github.com/user-attachments/assets/6c905664-64e7-4d24-9d2e-73fe88517587" />	
-<h4>Game ends in a draw.</h4>
 
 
 
